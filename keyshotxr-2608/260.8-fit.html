@@ -1,0 +1,166 @@
+<!--
+  KeyShotXR  –  fit-to-window 版
+  原版 260.8.html 未改动；本文件仅在外层增加“整幅等比装下 + 双击全屏居中”逻辑。
+  (c) Copyright 2012-2017 Luxion ApS - All Rights Reserved.
+-->
+
+<!DOCTYPE html>
+<html xmlns='http://www.w3.org/1999/xhtml'>
+  <head>
+    <meta http-equiv="X-UA-Compatible" content="IE=Edge"/>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <title>260.8 · 360°</title>
+    <style type="text/css">
+      html, body {
+        margin: 0; padding: 0;
+        width: 100%; height: 100%;
+        background: #FFFFFF;
+        overflow: hidden;
+        -ms-touch-action: none;
+      }
+      /* 舞台：整屏、白底、双向居中 */
+      #stage {
+        position: fixed; left: 0; top: 0;
+        width: 100%; height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #FFFFFF;
+        overflow: hidden;
+      }
+      /* 取景框：尺寸由 JS 按 1634:1867 计算，超出部分裁掉，保证画面始终居中 */
+      #frame {
+        position: relative;
+        overflow: hidden;
+        background: #FFFFFF;
+      }
+      #KeyShotXR {
+        position: absolute;
+        left: 0; top: 0;
+      }
+      #tips {
+        position: fixed;
+        left: 50%; bottom: 14px;
+        transform: translateX(-50%);
+        font: 12px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+        color: #B0B5BA;
+        letter-spacing: .5px;
+        white-space: nowrap;
+        -webkit-user-select: none; user-select: none;
+        pointer-events: none;
+      }
+      #stage:-webkit-full-screen { width: 100%; height: 100%; }
+      #stage:fullscreen { width: 100%; height: 100%; }
+    </style>
+    <script type="text/javascript" src="260.8/files/KeyShotXR.js"></script>
+    <script type="text/javascript">
+      var VW = 1634;          // 单帧画幅宽（与 KeyShotXR 参数一致）
+      var VH = 1867;          // 单帧画幅高
+      var FIT = 1.0;          // 1.0 = 铺满可显示区域；改成 0.9 等比再缩小 10%
+
+      var keyshotXR;
+
+      function initKeyShotXR() {
+        var nameOfDiv = "KeyShotXR";
+        var folderName = "260.8";
+        var viewPortWidth = VW;
+        var viewPortHeight = VH;
+        var backgroundColor = "#FFFFFF";
+        var uCount = 36;
+        var vCount = 18;
+        var uWrap = true;
+        var vWrap = false;
+        var uMouseSensitivity = -0.1;
+        var vMouseSensitivity = 0.1125;
+        var uStartIndex = 18;
+        var vStartIndex = 10;
+        var minZoom = 1;
+        var maxZoom = 3;
+        var rotationDamping = 0.96;
+        var downScaleToBrowser = true;
+        var addDownScaleGUIButton = false;
+        var downloadOnInteraction = false;
+        var imageExtension = "jpg";
+        var showLoading = true;
+        var loadingIcon = "logo.png";
+        var allowFullscreen = false;   // 关闭内置双击全屏，改用外层整屏逻辑
+        var uReverse = false;
+        var vReverse = false;
+        var hotspots = {};
+        var isIBooksWidget = false;
+
+        keyshotXR = new keyshotXR(nameOfDiv,folderName,viewPortWidth,viewPortHeight,backgroundColor,uCount,vCount,uWrap,vWrap,uMouseSensitivity,vMouseSensitivity,uStartIndex,vStartIndex,minZoom,maxZoom,rotationDamping,downScaleToBrowser,addDownScaleGUIButton,downloadOnInteraction,imageExtension,showLoading,loadingIcon,allowFullscreen,uReverse,vReverse,hotspots,isIBooksWidget);
+      }
+
+      /* ---- 整幅等比装进窗口 ---- */
+      var stageEl, frameEl, viewerEl, rafId = null;
+
+      function fit() {
+        if (!frameEl) return;
+        var w = stageEl.clientWidth || window.innerWidth;
+        var h = stageEl.clientHeight || window.innerHeight;
+        var s = Math.min(w / VW, h / VH) * FIT;
+        var dw = Math.max(1, Math.round(VW * s));
+        var dh = Math.max(1, Math.round(VH * s));
+
+        frameEl.style.width = dw + "px";
+        frameEl.style.height = dh + "px";
+        viewerEl.style.width = dw + "px";
+        viewerEl.style.height = dh + "px";
+
+        // 让 KeyShotXR 按新的容器尺寸重新排版
+        if (keyshotXR && keyshotXR.cb) keyshotXR.cb(0, 0, 0, 0);
+      }
+
+      function scheduleFit() {
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(function () { rafId = null; fit(); });
+      }
+
+      /* ---- 双击切全屏（整屏，椅子始终完整居中） ---- */
+      function toggleFullscreen() {
+        var d = document;
+        var el = stageEl;
+        var fsEl = d.fullscreenElement || d.webkitFullscreenElement || d.msFullscreenElement;
+        if (!fsEl) {
+          var req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+          if (req) req.call(el);
+        } else {
+          var exit = d.exitFullscreen || d.webkitExitFullscreen || d.msExitFullscreen;
+          if (exit) exit.call(d);
+        }
+      }
+
+      window.onload = function () {
+        stageEl = document.getElementById("stage");
+        frameEl = document.getElementById("frame");
+        viewerEl = document.getElementById("KeyShotXR");
+
+        // 先按窗口定好容器尺寸，再初始化，避免首帧被撑满
+        fit();
+        initKeyShotXR();
+        fit();
+
+        window.addEventListener("resize", scheduleFit);
+        window.addEventListener("orientationchange", scheduleFit);
+        document.addEventListener("fullscreenchange", scheduleFit);
+        document.addEventListener("webkitfullscreenchange", scheduleFit);
+        document.addEventListener("msfullscreenchange", scheduleFit);
+        document.addEventListener("dblclick", toggleFullscreen);
+
+        // 全屏前后视口尺寸变化有延迟，补两次重排
+        setTimeout(fit, 60);
+        setTimeout(fit, 400);
+      };
+    </script>
+  </head>
+  <body oncontextmenu="return false;">
+    <div id="stage">
+      <div id="frame">
+        <div id="KeyShotXR"></div>
+      </div>
+    </div>
+    <div id="tips">拖动旋转 · 滚轮缩放 · 双击全屏</div>
+  </body>
+</html>
